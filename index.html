@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sistem Pengurusan PPRS</title>
+<meta name="description" content="Sistem pengurusan rekod dan penjanaan dokumen PPRS secara setempat dalam pelayar.">
+<style>
+:root{--navy:#123b68;--blue:#1f5d91;--ink:#172b4d;--muted:#66758a;--bg:#f3f6fa;--line:#dce4ee;--white:#fff;--green:#18794e;--amber:#8a5a00}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Arial,sans-serif}
+header{background:linear-gradient(120deg,#102f54,#1d5d91);color:white;padding:26px max(18px,calc((100% - 1180px)/2))}
+header h1{margin:0;font-size:25px;letter-spacing:.4px}header p{margin:5px 0 0;color:#d8e7f5}
+main{max-width:1180px;margin:24px auto;padding:0 16px 50px}
+.topbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:16px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap}.tab,button{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer}
+.tab{background:#e5edf6;color:var(--navy)}.tab.active,button.primary{background:var(--navy);color:#fff}button.secondary{background:#e8eef5;color:var(--navy)}button.danger{background:#fff0f0;color:#9c2525}
+.card{background:white;border:1px solid var(--line);border-radius:13px;padding:20px;margin-bottom:16px;box-shadow:0 3px 14px #1c38550a}
+h2{font-size:19px;color:var(--navy);margin:0 0 15px}h3{font-size:16px;margin:0 0 10px;color:var(--navy)}
+.muted{color:var(--muted);font-size:13px}.notice{padding:13px 15px;border-radius:9px;background:#fff8e7;border-left:4px solid #d49b23;color:#5c491e;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.field{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:#33445c}
+input,select{width:100%;padding:10px 11px;border:1px solid #cbd6e2;border-radius:7px;background:white;color:var(--ink);font:14px Arial}
+input:focus,select:focus{outline:2px solid #9bc3e8;border-color:#6d9ecb}
+.docs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.doc{border:1px solid var(--line);padding:13px;border-radius:9px;display:flex;gap:10px;align-items:flex-start}.doc input{width:auto;margin-top:4px}.doc strong{display:block}.doc small{display:block;color:var(--muted);margin-top:3px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat{background:#f7f9fc;border:1px solid var(--line);padding:15px;border-radius:10px}.stat b{display:block;font-size:25px;color:var(--navy)}
+.panel{display:none}.panel.active{display:block}.records{width:100%;border-collapse:collapse}.records th,.records td{text-align:left;padding:10px;border-bottom:1px solid var(--line);font-size:13px}.records th{color:var(--muted)}
+.status{white-space:pre-wrap;padding:12px;border-radius:8px;background:#f1f7f4;color:#175b3c;display:none;margin-top:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
+@media(max-width:760px){.grid{grid-template-columns:1fr 1fr}.docs{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.grid{grid-template-columns:1fr}.topbar{align-items:flex-start}}
+</style>
+</head>
+<body>
+<header><h1>SISTEM PENGURUSAN PPRS</h1><p>Pengurusan rekod peserta, projek dan penjanaan dokumen Program Perumahan Rakyat Sejahtera</p></header>
+<main>
+<div class="topbar">
+ <div class="tabs">
+  <button class="tab active" data-tab="dashboard">Dashboard</button>
+  <button class="tab" data-tab="project">Maklumat Projek</button>
+  <button class="tab" data-tab="documents">Jana Dokumen</button>
+  <button class="tab" data-tab="backup">Backup & Tetapan</button>
+ </div>
+ <div class="actions"><span class="muted" id="saveState">Data disimpan dalam pelayar ini</span></div>
+</div>
+<div class="notice"><b>Notis keselamatan:</b> Sistem ini berjalan di dalam pelayar dan menyimpan rekod menggunakan storan peranti (localStorage). Maklumat peserta tidak dihantar ke GitHub. Jangan gunakan peranti awam; buat backup berkala. Dokumen yang dijana ialah draf dan mesti disemak sebelum ditandatangani atau digunakan secara rasmi.</div>
+
+<section class="panel active" id="dashboard">
+ <div class="card"><h2>Ringkasan sistem</h2><div class="stats">
+  <div class="stat"><span class="muted">Rekod projek</span><b id="statProjects">0</b></div>
+  <div class="stat"><span class="muted">Dokumen asal</span><b>12</b></div>
+  <div class="stat"><span class="muted">Penyimpanan</span><b style="font-size:18px">Setempat</b></div>
+ </div></div>
+ <div class="card"><h2>Rekod projek terkini</h2><div id="recentProjects" class="muted">Belum ada rekod. Pilih Maklumat Projek untuk mula.</div></div>
+</section>
+
+<section class="panel" id="project">
+ <div class="card">
+  <h2>1. Maklumat penerima dan projek</h2>
+  <p class="muted">Isi maklumat yang berkaitan sahaja. Medan kosong akan dibiarkan kosong dalam dokumen.</p>
+  <div class="actions" style="margin-bottom:14px">
+   <label class="field" style="min-width:260px">Pilih rekod sedia ada<select id="projectPicker"><option value="">— Rekod baharu —</option></select></label>
+   <button class="secondary" id="newProject">Rekod baharu</button>
+  </div>
+  <div class="grid" id="fieldsGrid"></div>
+  <div class="actions" style="margin-top:18px">
+   <button class="primary" id="saveProject">Simpan rekod</button>
+   <button class="secondary" id="clearForm">Kosongkan borang</button>
+   <button class="danger" id="deleteProject">Padam rekod dipilih</button>
+  </div>
+  <div class="status" id="projectStatus"></div>
+ </div>
+</section>
+
+<section class="panel" id="documents">
+ <div class="card">
+  <h2>2. Pilih rekod dan dokumen</h2>
+  <label class="field" style="max-width:440px">Rekod projek untuk dijana<select id="docProjectPicker"><option value="">— Maklumat semasa dalam borang —</option></select></label>
+  <p class="muted">Semua 12 templat disertakan (11 dokumen asal dan Baucar Bayaran PPRS). Pilih dokumen yang diperlukan. Fail asal tidak akan diubah.</p>
+  <div class="actions" style="margin:12px 0"><button class="secondary" id="selectAll">Pilih semua</button><button class="secondary" id="selectNone">Nyahpilih semua</button></div>
+  <div class="docs" id="docsGrid"></div>
+  <div class="actions" style="margin-top:18px"><button class="primary" id="generate">Jana dokumen terpilih (.ZIP)</button></div>
+  <div class="status" id="generateStatus"></div>
+ </div>
+</section>
+
+<section class="panel" id="backup">
+ <div class="card"><h2>Backup dan pemulihan data</h2><p class="muted">Eksport semua rekod ke fail JSON. Fail backup mengandungi maklumat peribadi; simpan di lokasi yang selamat.</p>
+  <div class="actions"><button class="primary" id="exportData">Muat turun backup JSON</button><label class="field" style="max-width:320px">Import backup JSON<input type="file" id="importFile" accept=".json,application/json"></label><button class="secondary" id="importData">Import data</button></div>
+ </div>
+ <div class="card"><h2>Dokumen asal</h2><p>12 dokumen berada dalam folder <code>templates/</code> (11 dokumen asal dan Baucar Bayaran PPRS). Sistem membaca salinan templat dan hanya mengubah salinan output ketika penjanaan.</p><p class="muted">Baucar Bayaran PPRS hanya mengisi ruangan bertanda merah. Formula dan bahagian lain dikekalkan. Lampiran Q1 ialah format Word lama (.doc), maka sistem menyalinnya tanpa pengisian automatik. Surat Ikatan Serah Hak (D.O.A) juga disalin tanpa pengisian automatik kerana kandungan contoh mempunyai butiran pihak dan nilai kontrak sedia ada yang perlu disahkan terlebih dahulu.</p></div>
+ <div class="card"><h2>Maklumat sistem</h2><p>Versi GitHub Pages · Pemprosesan di pelayar · Tiada pangkalan data pelayan · Tiada login / kawalan akses berpusat.</p><p class="muted">Jika beberapa pegawai perlu berkongsi rekod secara serentak, sistem ini perlu dinaik taraf dengan backend dan kawalan akses. GitHub Pages sahaja tidak menyediakan pangkalan data sulit.</p></div>
+</section>
+<footer>Sistem PPRS · Versi GitHub Pages · Templat asal dikekalkan</footer>
+</main>
+<script src="jszip.min.js"></script>
+<script src="data.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let records=JSON.parse(localStorage.getItem('pprs_records_v1')||'[]');
+let currentId='';
+const fields=window.PPRS_FIELDS, docs=window.PPRS_DOCS;
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function showStatus(id,msg){const el=$(id);el.style.display='block';el.textContent=msg;}
+function formData(){const d={};fields.forEach(([k])=>d[k]=($(k)?.value||'').trim());return d;}
+function fillForm(d={}){fields.forEach(([k])=>{if($(k))$(k).value=d[k]||'';});}
+function persist(){localStorage.setItem('pprs_records_v1',JSON.stringify(records));$('saveState').textContent='Disimpan pada '+new Date().toLocaleTimeString('ms-MY');renderRecords();}
+function renderRecords(){
+ $('statProjects').textContent=records.length;
+ const opts='<option value="">— Rekod baharu —</option>'+records.map(r=>`<option value="${esc(r.id)}">${esc(r.data.nama||'Tanpa nama')} · ${esc(r.data.no_po||r.data.daerah||'Tiada rujukan')}</option>`).join('');
+ $('projectPicker').innerHTML=opts;$('docProjectPicker').innerHTML='<option value="">— Maklumat semasa dalam borang —</option>'+records.map(r=>`<option value="${esc(r.id)}">${esc(r.data.nama||'Tanpa nama')} · ${esc(r.data.no_po||r.data.daerah||'Tiada rujukan')}</option>`).join('');
+ $('recentProjects').innerHTML=records.length?'<table class="records"><thead><tr><th>Penerima</th><th>Daerah</th><th>No. PO</th><th>Jenis projek</th></tr></thead><tbody>'+records.slice(-6).reverse().map(r=>`<tr><td>${esc(r.data.nama)}</td><td>${esc(r.data.daerah)}</td><td>${esc(r.data.no_po)}</td><td>${esc(r.data.jenis_projek)}</td></tr>`).join('')+'</tbody></table>':'Belum ada rekod. Pilih Maklumat Projek untuk mula.';
+}
+function buildFields(){
+ $('fieldsGrid').innerHTML=fields.map(([k,label,type])=>{
+  let input='';
+  if(type.startsWith('select:'))input='<select id="'+k+'"><option value="">— Pilih —</option>'+type.slice(7).split('|').map(v=>`<option>${esc(v)}</option>`).join('')+'</select>';
+  else input=`<input id="${k}" type="${type}" ${type==='number'?'step="any"':''}>`;
+  return `<label class="field">${esc(label)}${input}</label>`;
+ }).join('');
+}
+function buildDocs(){
+ $('docsGrid').innerHTML=docs.map(([key,label,file,kind,note])=>`<label class="doc"><input type="checkbox" class="docCheck" value="${key}" checked><span><strong>${esc(label)}</strong><small>${kind} · ${esc(note)}</small></span></label>`).join('');
+}
+function tab(name){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
+buildFields();buildDocs();renderRecords();
+$('newProject').onclick=()=>{currentId='';$('projectPicker').value='';fillForm();showStatus('projectStatus','Borang rekod baharu.');};
+$('clearForm').onclick=()=>fillForm();
+$('projectPicker').onchange=e=>{const r=records.find(x=>x.id===e.target.value);currentId=r?.id||'';fillForm(r?.data||{});};
+$('saveProject').onclick=()=>{const data=formData();if(!data.nama&&!data.no_po){showStatus('projectStatus','Isi sekurang-kurangnya nama penerima atau nombor PO.');return;}
+ if(currentId){const i=records.findIndex(x=>x.id===currentId);if(i>=0)records[i]={id:currentId,data,updated:new Date().toISOString()};}
+ else{currentId='PPRS-'+Date.now();records.push({id:currentId,data,updated:new Date().toISOString()});}
+ persist();$('projectPicker').value=currentId;showStatus('projectStatus','Rekod berjaya disimpan pada peranti ini.');};
+$('deleteProject').onclick=()=>{if(!currentId){showStatus('projectStatus','Pilih rekod yang hendak dipadam.');return;}if(confirm('Padam rekod ini daripada peranti?')){records=records.filter(x=>x.id!==currentId);currentId='';fillForm();persist();showStatus('projectStatus','Rekod dipadam.');}};
+$('docProjectPicker').onchange=e=>{const r=records.find(x=>x.id===e.target.value);if(r)fillForm(r.data);};
+$('selectAll').onclick=()=>document.querySelectorAll('.docCheck').forEach(x=>x.checked=true);
+$('selectNone').onclick=()=>document.querySelectorAll('.docCheck').forEach(x=>x.checked=false);
+$('exportData').onclick=()=>{const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),records},null,2)],{type:'application/json'});downloadBlob(blob,'Backup_PPRS_'+new Date().toISOString().slice(0,10)+'.json');};
+$('importData').onclick=async()=>{const f=$('importFile').files[0];if(!f){alert('Pilih fail JSON dahulu.');return;}try{const j=JSON.parse(await f.text());if(!Array.isArray(j.records))throw Error('Format backup tidak sah');if(confirm('Import akan menggantikan semua rekod semasa. Teruskan?')){records=j.records;currentId='';fillForm();persist();alert('Backup berjaya diimport.');}}catch(e){alert('Gagal import: '+e.message);}};
+function downloadBlob(blob,name){const a=document.createElement('a');const u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000);}
+function xmlParse(s){return new DOMParser().parseFromString(s,'application/xml');}
+function xmlString(doc){return new XMLSerializer().serializeToString(doc);}
+function descendants(el,local){return Array.from(el.getElementsByTagNameNS('*',local));}
+function directChildren(el,local){return Array.from(el.children).filter(x=>x.localName===local);}
+function paragraphText(p){return descendants(p,'t').map(x=>x.textContent).join('');}
+function setParagraphText(p,text){const ts=descendants(p,'t');if(!ts.length){const r=p.ownerDocument.createElementNS(p.namespaceURI,'w:r'),t=p.ownerDocument.createElementNS(p.namespaceURI,'w:t');t.textContent=text;r.appendChild(t);p.appendChild(r);}else{ts[0].textContent=text;ts.slice(1).forEach(t=>t.textContent='');}}
+function replaceTextInParagraph(p,needle,value){if(!p||!needle||!value)return false;let all=paragraphText(p),at=all.indexOf(needle);if(at<0)return false;const end=at+needle.length,ts=descendants(p,'t');let pos=0,first=-1,last=-1,localStart=0,localEnd=0;
+ for(let i=0;i<ts.length;i++){const s=ts[i].textContent||'',a=pos,b=pos+s.length;if(first<0&&b>at){first=i;localStart=at-a;}if(b>=end&&first>=0){last=i;localEnd=end-a;break;}pos=b;}
+ if(first<0)return false;if(last<0)last=ts.length-1;
+ const before=ts[first].textContent.slice(0,localStart),after=ts[last].textContent.slice(localEnd);
+ ts[first].textContent=before+value+(first===last?after:'');for(let i=first+1;i<last;i++)ts[i].textContent='';if(last!==first)ts[last].textContent=after;return true;
+}
+function replaceFirstEllipsis(p,value){if(!p||!value)return false;const s=paragraphText(p),m=s.match(/[.…_]{3,}/);return m?replaceTextInParagraph(p,m[0],value):false;}
+function bodyParagraphs(doc){const body=descendants(doc,'body')[0];return body?directChildren(body,'p'):[];}
+function setCellText(cell,text){const ts=descendants(cell,'t');if(ts.length){ts[0].textContent=text;ts.slice(1).forEach(t=>t.textContent='');}else{const p=descendants(cell,'p')[0]||cell.ownerDocument.createElementNS(cell.namespaceURI,'w:p');const r=cell.ownerDocument.createElementNS(cell.namespaceURI,'w:r'),t=cell.ownerDocument.createElementNS(cell.namespaceURI,'w:t');t.textContent=text;r.appendChild(t);p.appendChild(r);if(!p.parentNode)cell.appendChild(p);}}
+async function fillDocx(key,bytes,d){
+ const zip=await JSZip.loadAsync(bytes),file=zip.file('word/document.xml');if(!file)return bytes;
+ const xml=xmlParse(await file.async('text')),ps=bodyParagraphs(xml),tables=descendants(xml,'tbl');
+ const v=k=>{const x=String(d[k]||'').trim();return /^\d{4}-\d{2}-\d{2}$/.test(x)?x.slice(8,10)+'/'+x.slice(5,7)+'/'+x.slice(0,4):x;};
+ if(key==='lamp-r'&&tables[0]){const rows=descendants(tables[0],'tr'),ks=['nama','ic','alamat','tarikh_serahan','tarikh_serahan_penerima'];rows.forEach((r,i)=>{if(ks[i]&&v(ks[i])){const c=descendants(r,'tc');if(c[1])setCellText(c[1],v(ks[i]));}});}
+ if(key==='lamp-h'){
+  if(v('nama'))replaceTextInParagraph(ps[11],'……………………………………………………………',v('nama'));
+  if(v('ic'))replaceTextInParagraph(ps[11],'…………………………',v('ic'));
+  if(v('alamat'))replaceFirstEllipsis(ps[13],v('alamat'));
+  if(v('pekerjaan'))replaceFirstEllipsis(ps[17],v('pekerjaan'));
+  if(v('pendapatan'))replaceFirstEllipsis(ps[19],v('pendapatan'));
+ }
+ if(key==='lamp-b'){
+  if(v('hari'))replaceFirstEllipsis(ps[7],v('hari'));if(v('bulan'))replaceFirstEllipsis(ps[7],v('bulan'));
+  if(v('tahun'))replaceFirstEllipsis(ps[9],v('tahun'));if(v('nama_pemilik_tanah'))replaceTextInParagraph(ps[9],'………......................………………………………….......……….',v('nama_pemilik_tanah'));
+  if(v('ic_pemilik_tanah'))replaceFirstEllipsis(ps[12],v('ic_pemilik_tanah'));
+  if(v('nama'))replaceFirstEllipsis(ps[14],v('nama'));
+  if(v('ic'))replaceFirstEllipsis(ps[17],v('ic'));
+  for(const k of ['lot','tempat','mukim','daerah_tanah','negeri_tanah'])if(v(k))replaceFirstEllipsis(ps[17],v(k));
+  if(v('tempoh_tanah'))replaceFirstEllipsis(ps[24],v('tempoh_tanah'));
+ }
+ if(key==='lamp-n'){
+  const mapping={5:'tahun',9:'nama',11:'alamat',12:'telefon',13:'gps_n',14:'pekerjaan',16:'nama_kontraktor',17:'tarikh_mula'};
+  for(const [i,k] of Object.entries(mapping))if(v(k))replaceFirstEllipsis(ps[+i],v(k));
+  if(v('negeri'))replaceFirstEllipsis(ps[6],v('negeri'));if(v('daerah'))replaceFirstEllipsis(ps[6],v('daerah'));
+  if(v('ic'))replaceFirstEllipsis(ps[10],v('ic'));if(v('umur'))replaceFirstEllipsis(ps[10],v('umur'));
+  if(v('gps_s'))replaceFirstEllipsis(ps[13],v('gps_s'));if(v('pendapatan'))replaceFirstEllipsis(ps[14],v('pendapatan'));
+  if(v('status'))replaceTextInParagraph(ps[15],'*Bujang/ Berkahwin/ Duda/ Janda',v('status'));
+  if(v('bil_ahli_isi_rumah'))replaceFirstEllipsis(ps[15],v('bil_ahli_isi_rumah'));if(v('tarikh_siap'))replaceFirstEllipsis(ps[17],v('tarikh_siap'));
+ }
+ if(key==='eot'&&tables[0]){
+  const rows=descendants(tables[0],'tr'),mapping={1:'jenis_projek',2:'no_po',3:'kos_projek',4:'tarikh_mula',5:'tarikh_akhir_eot',6:'nama',7:'alamat'};
+  for(const [ri,k] of Object.entries(mapping)){const cells=descendants(rows[+ri]||xml,'tc');if(v(k)&&cells[1])setCellText(cells[1],v(k));}
+ }
+ if(key==='ibs'){
+  if(v('nama'))replaceFirstEllipsis(ps[3],v('nama'));if(v('ic'))replaceFirstEllipsis(ps[3],v('ic'));
+  if(v('nama_kontraktor'))replaceFirstEllipsis(ps[4],v('nama_kontraktor'));if(v('jenis_projek'))replaceFirstEllipsis(ps[4],v('jenis_projek'));
+  if(v('no_po'))replaceFirstEllipsis(ps[13],v('no_po'));
+ }
+ if(key==='sst'){
+  if(v('no_rujukan'))replaceFirstEllipsis(ps[15],v('no_rujukan'));if(v('tarikh_surat'))replaceFirstEllipsis(ps[15],v('tarikh_surat'));
+  if(v('nama'))replaceFirstEllipsis(ps[15],v('nama'));if(v('alamat_kontraktor')){replaceFirstEllipsis(ps[16],v('alamat_kontraktor'));replaceFirstEllipsis(ps[17],v('alamat_kontraktor'));}
+  if(v('no_po'))replaceFirstEllipsis(ps[19],v('no_po'));if(v('tarikh_permohonan'))replaceFirstEllipsis(ps[20],v('tarikh_permohonan'));
+ }
+ zip.file('word/document.xml',xmlString(xml));return await zip.generateAsync({type:'uint8array'});
+}
+async function fillXlsx(key,bytes,d){
+ const zip=await JSZip.loadAsync(bytes),sheet=zip.file('xl/worksheets/sheet1.xml');if(!sheet)return bytes;
+ const xml=xmlParse(await sheet.async('text')),cells=descendants(xml,'c');
+ const ssFile=zip.file('xl/sharedStrings.xml');let shared=[];
+ if(ssFile){const ss=xmlParse(await ssFile.async('text'));shared=descendants(ss,'si').map(si=>descendants(si,'t').map(t=>t.textContent).join(''));}
+ function put(addr,value){if(value===undefined||value===null||String(value)==='')return;value=String(value);if(/^\d{4}-\d{2}-\d{2}$/.test(value))value=value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4);const c=cells.find(x=>x.getAttribute('r')===addr);if(!c)return;c.setAttribute('t','inlineStr');for(const n of Array.from(c.childNodes))if(n.nodeType===1&&(n.localName==='v'||n.localName==='is'))c.removeChild(n);const is=xml.createElementNS(c.namespaceURI,'is'),t=xml.createElementNS(c.namespaceURI,'t');t.textContent=String(value);is.appendChild(t);c.appendChild(is);}
+ if(key==='lamp-f'){
+  const m={M18:'nama',M20:'ic',M22:'umur',M26:'usia_perkahwinan',M30:'bangsa',M32:'kaum',M34:'pekerjaan',M36:'pendapatan',M38:'nama_pasangan',M40:'ic_pasangan',M42:'pekerjaan_pasangan',M44:'pendapatan_pasangan',M46:'bil_anak',M48:'tanggungan',M106:'alamat',M111:'kampung',M113:'jkkk',M115:'negeri',M117:'daerah',M119:'parlimen',M121:'dun',M135:'tarikh_permohonan'};
+  Object.entries(m).forEach(([a,k])=>put(a,d[k]));
+  const choices={status:{'Bujang':'N24','Berkahwin':'Q24','Janda':'U24','Duda':'X24'},jantina:{'Lelaki':'N28','Perempuan':'Q28'},jenis_bantuan:{'Bina Baharu':'N125','Baik Pulih':'R125'}};
+  Object.entries(choices).forEach(([k,opts])=>{const addr=opts[d[k]];if(addr){const label=d[k];put(addr,'✓ '+label);}});
+  if(d.nama||d.ic){const c=cells.find(x=>x.getAttribute('r')==='C143');if(c){let old=descendants(c,'t').map(t=>t.textContent).join('');if(!old){const vNode=c.getElementsByTagNameNS('*','v')[0];const idx=Number(vNode?.textContent);old=Number.isInteger(idx)?(shared[idx]||''):(vNode?.textContent||'');}old=old.replace('Saya __________________________________________',d.nama?'Saya '+d.nama:'Saya __________________________________________').replace('No. K/P ____________________________________',d.ic?'No. K/P '+d.ic:'No. K/P ____________________________________');put('C143',old);}}
+ }
+ if(key==='penilaian'){
+  for(const [a,k] of Object.entries({H7:'nama_kontraktor',H8:'no_sijil_giatmara',H14:'no_kod_program',H16:'nama',H18:'daerah'}))put(a,d[k]);
+  if(d.jenis_projek==='Bina Baharu')put('J12','✓ BINA BARU');
+  if(d.jenis_projek==='Baik Pulih')put('Q12','✓ BAIK PULIH');
+ }
+ if(key==='baucar'){
+  const m={F9:'nama_syarikat',F11:'akaun_bank_syarikat',F13:'alamat_syarikat_1',F15:'alamat_syarikat_2',F18:'alamat_syarikat_3',W18:'no_ssm_syarikat',B24:'no_po',K24:'no_invois',S24:'keterangan_baucar_1',S25:'keterangan_baucar_2',S26:'keterangan_baucar_3',S27:'keterangan_baucar_4',S28:'keterangan_baucar_5',S29:'keterangan_baucar_6',S30:'keterangan_baucar_7',S31:'keterangan_baucar_8',AH26:'amaun_baucar',AP26:'sen_baucar',H35:'amaun_perkataan'};
+  Object.entries(m).forEach(([a,k])=>{const value=d[k];if(value!==undefined&&value!==null&&String(value)!==''){put(a,value);}else{const c=cells.find(x=>x.getAttribute('r')===a);if(c){for(const n of Array.from(c.childNodes))if(n.nodeType===1&&(n.localName==='v'||n.localName==='is'))c.removeChild(n);c.removeAttribute('t');}}});
+ }
+ zip.file('xl/worksheets/sheet1.xml',xmlString(xml));return await zip.generateAsync({type:'uint8array'});
+}
+$('generate').onclick=async()=>{
+ const chosen=[...document.querySelectorAll('.docCheck:checked')].map(x=>x.value);if(!chosen.length){showStatus('generateStatus','Pilih sekurang-kurangnya satu dokumen.');return;}
+ if(typeof JSZip==='undefined'){showStatus('generateStatus','Komponen ZIP tidak dapat dimuatkan. Pastikan sambungan internet aktif dan cuba semula.');return;}
+ const selected=records.find(x=>x.id===$('docProjectPicker').value),d=selected?selected.data:formData();
+ const who=(d.nama||'Penerima_PPRS').replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,45);
+ const out=new JSZip(),notes=[];
+ showStatus('generateStatus','Sedang menjana dokumen. Jangan tutup halaman ini…');
+ for(const key of chosen){
+  const item=docs.find(x=>x[0]===key);try{
+   const resp=await fetch('templates/'+encodeURIComponent(item[2]));if(!resp.ok)throw Error('Templat tidak ditemui: '+item[2]);
+   const bytes=await resp.arrayBuffer();let result=bytes;
+   if(item[3]==='DOCX'&&key!=='doa')result=await fillDocx(key,bytes,d);
+   if(item[3]==='XLSX')result=await fillXlsx(key,bytes,d);
+   out.file(item[2],result);
+   if(key==='doa')notes.push(item[1]+': templat asal disalin tanpa isian automatik; semak pihak kontrak, nilai dan klausa.');
+   if(key==='ibs')notes.push(item[1]+': semak nilai kontrak, butiran sub-kontraktor dan semua maklumat contoh yang telah sedia ada dalam templat.');
+   if(key==='q1')notes.push(item[1]+': format .DOC lama disalin tanpa isian automatik.');
+   if(key==='penilaian')notes.push(item[1]+': markah penilaian dan pengesahan pegawai perlu dilengkapkan manual.');
+   if(key==='eot')notes.push(item[1]+': punca kelewatan, dokumen sokongan, ulasan dan keputusan perlu dilengkapkan manual.');
+   if(key==='lamp-f')notes.push(item[1]+': semak pilihan/ruangan tambahan dan pengisytiharan sebelum digunakan.');
+   if(key==='baucar')notes.push(item[1]+': hanya medan bertanda merah diisi; semak butiran bayaran, amaun, keterangan dan pengesahan sebelum cetakan. Tarikh, nombor baucar, tandatangan dan kelulusan tidak dijana.');
+  }catch(e){notes.push(item[1]+': GAGAL diproses - '+e.message);}
+ }
+ out.file('STATUS_SEMAKAN.txt','SISTEM PPRS - DRAF UNTUK SEMAKAN\n\nNama penerima: '+(d.nama||'-')+'\nNo. PO: '+(d.no_po||'-')+'\nTarikh jana: '+new Date().toLocaleString('ms-MY')+'\n\nPENTING: Semak semua dokumen berbanding templat asal. Tandatangan, cop, pengesahan pihak luar dan kelulusan tidak dijana.\n\nTindakan / batasan:\n'+(notes.length?notes.map(x=>'- '+x).join('\n'):'- Semak semua medan dan format sebelum pengesahan.')+'\n');
+ const blob=await out.generateAsync({type:'blob'});downloadBlob(blob,who+'_Dokumen_PPRS.zip');showStatus('generateStatus','Selesai. Fail ZIP telah dimuat turun. Semak STATUS_SEMAKAN.txt dan semua dokumen sebelum digunakan.');
+};
+</script>
+</body></html>
