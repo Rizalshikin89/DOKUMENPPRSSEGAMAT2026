@@ -179,14 +179,10 @@ function replaceTextInParagraph(p,needle,value){
 function replaceFirstEllipsis(p,value){if(!p||!value)return false;const s=paragraphText(p),m=s.match(/[.…_]{3,}/);return m?replaceTextInParagraph(p,m[0],value):false;}
 function bodyParagraphs(doc){const body=descendants(doc,'body')[0];return body?directChildren(body,'p'):[];}
 function blackenRedRuns(doc){
- const reds=new Set(['ff0000','red','c00000','e60000','d00000','cc0000','b00000','990000','f00','#ff0000']);
- // Word uses namespaced w:val; getAttribute('val') does not reliably read w:val.
+ // Semua warna fon Word ditetapkan hitam (bukan merah sahaja), termasuk warna tema.
  for(const color of descendants(doc,'color')){
-  const val=(attrByLocal(color,'val')||'').toLowerCase();
-  if(reds.has(val)){
-   setWordAttr(color,'val','000000');
-   removeAttrByLocal(color,'themeColor');removeAttrByLocal(color,'themeTint');removeAttrByLocal(color,'themeShade');
-  }
+  setWordAttr(color,'val','000000');
+  removeAttrByLocal(color,'themeColor');removeAttrByLocal(color,'themeTint');removeAttrByLocal(color,'themeShade');
  }
 }
 async function blackenWordPackage(zip){
@@ -257,6 +253,20 @@ async function fillDocx(key,bytes,d){
  await blackenWordPackage(zip);
  return await zip.generateAsync({type:'uint8array'});
 }
+async function blackenExcelFonts(zip){
+ const styleFile=zip.file('xl/styles.xml');
+ if(!styleFile)return;
+ const styles=xmlParse(await styleFile.async('text'));
+ const fonts=descendants(styles,'fonts')[0];
+ if(!fonts)return;
+ for(const font of directChildren(fonts,'font')){
+  let color=directChildren(font,'color')[0];
+  if(!color){color=styles.createElementNS(styles.documentElement.namespaceURI,'color');font.appendChild(color);}
+  color.setAttribute('rgb','FF000000');
+  for(const a of Array.from(color.attributes))if(['theme','indexed','auto','tint'].includes(a.localName))color.removeAttributeNS(a.namespaceURI,a.localName);
+ }
+ zip.file('xl/styles.xml',xmlString(styles));
+}
 async function fillXlsx(key,bytes,d){
  const zip=await JSZip.loadAsync(bytes),sheet=zip.file('xl/worksheets/sheet1.xml');if(!sheet)return bytes;
  const xml=xmlParse(await sheet.async('text')),cells=descendants(xml,'c');
@@ -304,7 +314,16 @@ async function fillXlsx(key,bytes,d){
  }
  if(fonts)fonts.setAttribute('count',String(Array.from(fonts.children).filter(x=>x.localName==='font').length));
  if(xfs)xfs.setAttribute('count',String(Array.from(xfs.children).filter(x=>x.localName==='xf').length));
- if(styles)zip.file('xl/styles.xml',xmlString(styles));
+ if(styles){
+  // Paksa SEMUA definisi font dalam workbook menjadi hitam, bukan hanya sel yang asalnya merah.
+  if(fonts){for(const font of Array.from(fonts.children).filter(x=>x.localName==='font')){
+   let color=directChildren(font,'color')[0];
+   if(!color){color=styles.createElementNS(styles.documentElement.namespaceURI,'color');font.appendChild(color);}
+   color.setAttribute('rgb','FF000000');
+   for(const a of Array.from(color.attributes))if(['theme','indexed','auto','tint'].includes(a.localName))color.removeAttributeNS(a.namespaceURI,a.localName);
+  }}
+  zip.file('xl/styles.xml',xmlString(styles));
+ }
  return await zip.generateAsync({type:'uint8array'});
 }
 $('generate').onclick=async()=>{
