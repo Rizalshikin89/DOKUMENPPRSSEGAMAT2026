@@ -85,7 +85,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}
  <div class="card"><h2>Backup dan pemulihan data</h2><p class="muted">Eksport semua rekod ke fail JSON. Fail backup mengandungi maklumat peribadi; simpan di lokasi yang selamat.</p>
   <div class="actions"><button class="primary" id="exportData">Muat turun backup JSON</button><label class="field" style="max-width:320px">Import backup JSON<input type="file" id="importFile" accept=".json,application/json"></label><button class="secondary" id="importData">Import data</button></div>
  </div>
- <div class="card"><h2>Dokumen asal</h2><p>12 dokumen berada dalam folder <code>templates/</code> (11 dokumen asal dan Baucar Bayaran PPRS). Sistem membaca salinan templat dan hanya mengubah salinan output ketika penjanaan.</p><p class="muted">Baucar Bayaran PPRS hanya mengisi ruangan bertanda merah. Formula dan bahagian lain dikekalkan. Lampiran Q1 ialah format Word lama (.doc), maka sistem menyalinnya tanpa pengisian automatik. Surat Ikatan Serah Hak (D.O.A) juga disalin tanpa pengisian automatik kerana kandungan contoh mempunyai butiran pihak dan nilai kontrak sedia ada yang perlu disahkan terlebih dahulu.</p></div>
+ <div class="card"><h2>Dokumen asal</h2><p>12 dokumen berada dalam folder <code>templates/</code> (11 dokumen asal dan Baucar Bayaran PPRS). Sistem membaca salinan templat dan hanya mengubah salinan output ketika penjanaan.</p><p class="muted">Baucar Bayaran PPRS hanya mengisi ruangan bertanda merah. Formula dan bahagian lain dikekalkan. Lampiran Q1 menggunakan salinan kerja DOCX untuk pengisian automatik; fail DOC asal dikekalkan sebagai arkib. Surat Ikatan Serah Hak (D.O.A) juga disalin tanpa pengisian automatik kerana kandungan contoh mempunyai butiran pihak dan nilai kontrak sedia ada yang perlu disahkan terlebih dahulu.</p></div>
  <div class="card"><h2>Maklumat sistem</h2><p>Versi GitHub Pages · Pemprosesan di pelayar · Tiada pangkalan data pelayan · Tiada login / kawalan akses berpusat.</p><p class="muted">Jika beberapa pegawai perlu berkongsi rekod secara serentak, sistem ini perlu dinaik taraf dengan backend dan kawalan akses. GitHub Pages sahaja tidak menyediakan pangkalan data sulit.</p></div>
 </section>
 <footer>Sistem PPRS · Versi GitHub Pages · Templat asal dikekalkan</footer>
@@ -141,16 +141,60 @@ function xmlString(doc){return new XMLSerializer().serializeToString(doc);}
 function descendants(el,local){return Array.from(el.getElementsByTagNameNS('*',local));}
 function directChildren(el,local){return Array.from(el.children).filter(x=>x.localName===local);}
 function paragraphText(p){return descendants(p,'t').map(x=>x.textContent).join('');}
-function setParagraphText(p,text){const ts=descendants(p,'t');if(!ts.length){const r=p.ownerDocument.createElementNS(p.namespaceURI,'w:r'),t=p.ownerDocument.createElementNS(p.namespaceURI,'w:t');t.textContent=text;r.appendChild(t);p.appendChild(r);}else{ts[0].textContent=text;ts.slice(1).forEach(t=>t.textContent='');}}
-function replaceTextInParagraph(p,needle,value){if(!p||!needle||!value)return false;let all=paragraphText(p),at=all.indexOf(needle);if(at<0)return false;const end=at+needle.length,ts=descendants(p,'t');let pos=0,first=-1,last=-1,localStart=0,localEnd=0;
- for(let i=0;i<ts.length;i++){const s=ts[i].textContent||'',a=pos,b=pos+s.length;if(first<0&&b>at){first=i;localStart=at-a;}if(b>=end&&first>=0){last=i;localEnd=end-a;break;}pos=b;}
- if(first<0)return false;if(last<0)last=ts.length-1;
- const before=ts[first].textContent.slice(0,localStart),after=ts[last].textContent.slice(localEnd);
- ts[first].textContent=before+value+(first===last?after:'');for(let i=first+1;i<last;i++)ts[i].textContent='';if(last!==first)ts[last].textContent=after;return true;
+function attrByLocal(el,name){
+ if(!el)return null;
+ for(const a of Array.from(el.attributes||[]))if(a.localName===name)return a.value;
+ return null;
+}
+function setWordAttr(el,name,value){
+ const ns=el.namespaceURI||'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ const prefix=el.prefix||'w';el.setAttributeNS(ns,prefix+':'+name,value);
+}
+function removeAttrByLocal(el,name){
+ for(const a of Array.from(el.attributes||[]))if(a.localName===name)el.removeAttributeNS(a.namespaceURI,a.localName);
+}
+function setRunBlack(run){
+ if(!run)return;
+ const ns=run.namespaceURI||'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ let rp=directChildren(run,'rPr')[0];
+ if(!rp){rp=run.ownerDocument.createElementNS(ns,'w:rPr');run.insertBefore(rp,run.firstChild);}
+ let color=directChildren(rp,'color')[0];
+ if(!color){color=run.ownerDocument.createElementNS(ns,'w:color');rp.appendChild(color);}
+ setWordAttr(color,'val','000000');
+ removeAttrByLocal(color,'themeColor');removeAttrByLocal(color,'themeTint');removeAttrByLocal(color,'themeShade');
+}
+function replaceTextInParagraph(p,needle,value){
+ if(!p||!needle||value===undefined||value===null)return false;value=String(value);if(!value)return false;
+ const ts=descendants(p,'t'),all=ts.map(x=>x.textContent||'').join(''),at=all.indexOf(needle);if(at<0)return false;
+ const end=at+needle.length;let pos=0,first=-1,last=-1,localStart=0,localEnd=0;
+ for(let i=0;i<ts.length;i++){const txt=ts[i].textContent||'',a=pos,b=a+txt.length;if(first<0&&b>at){first=i;localStart=at-a;}if(first>=0&&b>=end){last=i;localEnd=end-a;break;}pos=b;}
+ if(first<0)return false;if(last<0){last=ts.length-1;localEnd=(ts[last].textContent||'').length;}
+ const before=(ts[first].textContent||'').slice(0,localStart),after=(ts[last].textContent||'').slice(localEnd);
+ ts[first].textContent=before+value+(first===last?after:'');
+ for(let i=first+1;i<last;i++)ts[i].textContent='';
+ if(last!==first)ts[last].textContent=after;
+ const run=ts[first].parentElement?.localName==='r'?ts[first].parentElement:null;setRunBlack(run);
+ return true;
 }
 function replaceFirstEllipsis(p,value){if(!p||!value)return false;const s=paragraphText(p),m=s.match(/[.…_]{3,}/);return m?replaceTextInParagraph(p,m[0],value):false;}
 function bodyParagraphs(doc){const body=descendants(doc,'body')[0];return body?directChildren(body,'p'):[];}
-function setCellText(cell,text){const ts=descendants(cell,'t');if(ts.length){ts[0].textContent=text;ts.slice(1).forEach(t=>t.textContent='');}else{const p=descendants(cell,'p')[0]||cell.ownerDocument.createElementNS(cell.namespaceURI,'w:p');const r=cell.ownerDocument.createElementNS(cell.namespaceURI,'w:r'),t=cell.ownerDocument.createElementNS(cell.namespaceURI,'w:t');t.textContent=text;r.appendChild(t);p.appendChild(r);if(!p.parentNode)cell.appendChild(p);}}
+function blackenRedRuns(doc){
+ const reds=new Set(['ff0000','red','c00000','e60000','d00000','cc0000','b00000','990000','f00','#ff0000']);
+ // Word uses namespaced w:val; getAttribute('val') does not reliably read w:val.
+ for(const color of descendants(doc,'color')){
+  const val=(attrByLocal(color,'val')||'').toLowerCase();
+  if(reds.has(val)){
+   setWordAttr(color,'val','000000');
+   removeAttrByLocal(color,'themeColor');removeAttrByLocal(color,'themeTint');removeAttrByLocal(color,'themeShade');
+  }
+ }
+}
+async function blackenWordPackage(zip){
+ const names=Object.keys(zip.files).filter(n=>n.startsWith('word/')&&n.endsWith('.xml')&&!zip.files[n].dir);
+ for(const name of names){try{const x=xmlParse(await zip.file(name).async('text'));blackenRedRuns(x);zip.file(name,xmlString(x));}catch(e){console.warn('Tidak dapat memproses warna',name,e);}}
+}
+
+function setCellText(cell,text){const ts=descendants(cell,'t');if(ts.length){ts[0].textContent=text;ts.slice(1).forEach(t=>t.textContent='');const run=ts[0].parentElement?.localName==='r'?ts[0].parentElement:null;setRunBlack(run);}else{const p=descendants(cell,'p')[0]||cell.ownerDocument.createElementNS(cell.namespaceURI,'w:p');const r=cell.ownerDocument.createElementNS(cell.namespaceURI,'w:r'),t=cell.ownerDocument.createElementNS(cell.namespaceURI,'w:t');t.textContent=text;r.appendChild(t);p.appendChild(r);if(!p.parentNode)cell.appendChild(p);setRunBlack(r);}}
 async function fillDocx(key,bytes,d){
  const zip=await JSZip.loadAsync(bytes),file=zip.file('word/document.xml');if(!file)return bytes;
  const xml=xmlParse(await file.async('text')),ps=bodyParagraphs(xml),tables=descendants(xml,'tbl');
@@ -195,14 +239,37 @@ async function fillDocx(key,bytes,d){
   if(v('nama'))replaceFirstEllipsis(ps[15],v('nama'));if(v('alamat_kontraktor')){replaceFirstEllipsis(ps[16],v('alamat_kontraktor'));replaceFirstEllipsis(ps[17],v('alamat_kontraktor'));}
   if(v('no_po'))replaceFirstEllipsis(ps[19],v('no_po'));if(v('tarikh_permohonan'))replaceFirstEllipsis(ps[20],v('tarikh_permohonan'));
  }
- zip.file('word/document.xml',xmlString(xml));return await zip.generateAsync({type:'uint8array'});
+ if(key==='q1'){
+  // Cari medan berdasarkan label/kandungan sebenar, bukan andaian indeks perenggan.
+  const findP=(needle)=>ps.find(p=>paragraphText(p).includes(needle));
+  const codeP=findP('Kod Program'); if(codeP&&v('no_kod_program'))replaceTextInParagraph(codeP,'J.PPRT-SAP1/2026-TG.PIAI-58',v('no_kod_program'));
+  const dateP=findP('Tarikh :'); const date=v('tarikh_serahan')||v('tarikh_serahan_penerima')||v('tarikh_surat');
+  if(dateP&&date)replaceTextInParagraph(dateP,'05/08/2026',date);
+  const personP=ps.find(p=>paragraphText(p).includes('MOHD ROHAIZAT BIN AMANAH')||paragraphText(p).includes('900313-01-6147'));
+  if(personP&&(v('nama')||v('ic'))){const old='MOHD ROHAIZAT BIN AMANAH (900313-01-6147)';const val=(v('nama')||'MOHD ROHAIZAT BIN AMANAH')+' ('+(v('ic')||'900313-01-6147')+')';if(!replaceTextInParagraph(personP,old,val)){const txt=paragraphText(personP);replaceTextInParagraph(personP,txt,val);}}
+  const addrP=ps.find(p=>paragraphText(p).includes('NO. 76-B, KAMPUNG PARIT KUDUS'));
+  if(addrP&&v('alamat'))replaceTextInParagraph(addrP,'NO. 76-B, KAMPUNG PARIT KUDUS, 82000 PONTIAN, JOHOR',v('alamat'));
+  const poP=ps.find(p=>paragraphText(p).includes('531/PO/2026/00101'));
+  if(poP&&v('no_po'))replaceTextInParagraph(poP,'531/PO/2026/00101',v('no_po'));
+ }
+ // Simpan pengisian dahulu, kemudian hitamkan tulisan merah dalam keseluruhan pakej Word.
+ zip.file('word/document.xml',xmlString(xml));
+ await blackenWordPackage(zip);
+ return await zip.generateAsync({type:'uint8array'});
 }
 async function fillXlsx(key,bytes,d){
  const zip=await JSZip.loadAsync(bytes),sheet=zip.file('xl/worksheets/sheet1.xml');if(!sheet)return bytes;
  const xml=xmlParse(await sheet.async('text')),cells=descendants(xml,'c');
  const ssFile=zip.file('xl/sharedStrings.xml');let shared=[];
  if(ssFile){const ss=xmlParse(await ssFile.async('text'));shared=descendants(ss,'si').map(si=>descendants(si,'t').map(t=>t.textContent).join(''));}
- function put(addr,value){if(value===undefined||value===null||String(value)==='')return;value=String(value);if(/^\d{4}-\d{2}-\d{2}$/.test(value))value=value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4);const c=cells.find(x=>x.getAttribute('r')===addr);if(!c)return;c.setAttribute('t','inlineStr');for(const n of Array.from(c.childNodes))if(n.nodeType===1&&(n.localName==='v'||n.localName==='is'))c.removeChild(n);const is=xml.createElementNS(c.namespaceURI,'is'),t=xml.createElementNS(c.namespaceURI,'t');t.textContent=String(value);is.appendChild(t);c.appendChild(is);}
+ const stylesFile=zip.file('xl/styles.xml');let styles=null,fonts=null,xfs=null;const blackStyleCache=new Map();
+ if(stylesFile){styles=xmlParse(await stylesFile.async('text'));fonts=descendants(styles,'fonts')[0];xfs=descendants(styles,'cellXfs')[0];}
+ function blackStyle(cell){if(!styles||!fonts||!xfs||!cell)return;const oldStyle=Number(cell.getAttribute('s')||0);if(blackStyleCache.has(oldStyle)){cell.setAttribute('s',String(blackStyleCache.get(oldStyle)));return;}
+  const oldXf=Array.from(xfs.children).filter(x=>x.localName==='xf')[oldStyle];if(!oldXf)return;const fontId=Number(oldXf.getAttribute('fontId')||0);const oldFont=Array.from(fonts.children).filter(x=>x.localName==='font')[fontId];if(!oldFont)return;
+  const newFont=oldFont.cloneNode(true);let color=directChildren(newFont,'color')[0];if(!color){color=styles.createElementNS(styles.documentElement.namespaceURI,'color');newFont.appendChild(color);}color.setAttribute('rgb','FF000000');['theme','indexed','auto','tint'].forEach(a=>color.removeAttribute(a));fonts.appendChild(newFont);const newFontId=Array.from(fonts.children).filter(x=>x.localName==='font').length-1;
+  const newXf=oldXf.cloneNode(true);newXf.setAttribute('fontId',String(newFontId));xfs.appendChild(newXf);const newStyle=Array.from(xfs.children).filter(x=>x.localName==='xf').length-1;blackStyleCache.set(oldStyle,newStyle);cell.setAttribute('s',String(newStyle));
+ }
+ function put(addr,value){if(value===undefined||value===null||String(value)==='')return;value=String(value);if(/^\d{4}-\d{2}-\d{2}$/.test(value))value=value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4);const c=cells.find(x=>x.getAttribute('r')===addr);if(!c)return;blackStyle(c);c.setAttribute('t','inlineStr');for(const n of Array.from(c.childNodes))if(n.nodeType===1&&(n.localName==='v'||n.localName==='is'))c.removeChild(n);const is=xml.createElementNS(c.namespaceURI,'is'),t=xml.createElementNS(c.namespaceURI,'t');t.textContent=String(value);is.appendChild(t);c.appendChild(is);}
  if(key==='lamp-f'){
   const m={M18:'nama',M20:'ic',M22:'umur',M26:'usia_perkahwinan',M30:'bangsa',M32:'kaum',M34:'pekerjaan',M36:'pendapatan',M38:'nama_pasangan',M40:'ic_pasangan',M42:'pekerjaan_pasangan',M44:'pendapatan_pasangan',M46:'bil_anak',M48:'tanggungan',M106:'alamat',M111:'kampung',M113:'jkkk',M115:'negeri',M117:'daerah',M119:'parlimen',M121:'dun',M135:'tarikh_permohonan'};
   Object.entries(m).forEach(([a,k])=>put(a,d[k]));
@@ -219,33 +286,52 @@ async function fillXlsx(key,bytes,d){
   const m={F9:'nama_syarikat',F11:'akaun_bank_syarikat',F13:'alamat_syarikat_1',F15:'alamat_syarikat_2',F18:'alamat_syarikat_3',W18:'no_ssm_syarikat',B24:'no_po',K24:'no_invois',S24:'keterangan_baucar_1',S25:'keterangan_baucar_2',S26:'keterangan_baucar_3',S27:'keterangan_baucar_4',S28:'keterangan_baucar_5',S29:'keterangan_baucar_6',S30:'keterangan_baucar_7',S31:'keterangan_baucar_8',AH26:'amaun_baucar',AP26:'sen_baucar',H35:'amaun_perkataan'};
   Object.entries(m).forEach(([a,k])=>{const value=d[k];if(value!==undefined&&value!==null&&String(value)!==''){put(a,value);}else{const c=cells.find(x=>x.getAttribute('r')===a);if(c){for(const n of Array.from(c.childNodes))if(n.nodeType===1&&(n.localName==='v'||n.localName==='is'))c.removeChild(n);c.removeAttribute('t');}}});
  }
- zip.file('xl/worksheets/sheet1.xml',xmlString(xml));return await zip.generateAsync({type:'uint8array'});
+ // Hitamkan semua teks merah pada semua helaian output Excel, bukan sel isian sahaja.
+ function isRedCell(cell){
+  if(!styles||!fonts||!xfs||!cell)return false;
+  const si=Number(cell.getAttribute('s')||0),xf=Array.from(xfs.children).filter(x=>x.localName==='xf')[si];if(!xf)return false;
+  const fi=Number(xf.getAttribute('fontId')||0),font=Array.from(fonts.children).filter(x=>x.localName==='font')[fi];if(!font)return false;
+  const color=directChildren(font,'color')[0];if(!color)return false;
+  const rgb=(color.getAttribute('rgb')||'').toLowerCase().replace(/^ff/,'');
+  const indexed=color.getAttribute('indexed');
+  return ['ff0000','c00000','e60000','d00000','cc0000','b00000','990000','red'].includes(rgb)||indexed==='10';
+ }
+ const sheetPaths=Object.keys(zip.files).filter(n=>/^xl\/worksheets\/sheet\d+\.xml$/.test(n)&&!zip.files[n].dir);
+ for(const path of sheetPaths){
+  const sx=path==='xl/worksheets/sheet1.xml'?xml:xmlParse(await zip.file(path).async('text'));
+  for(const cell of descendants(sx,'c'))if(isRedCell(cell))blackStyle(cell);
+  zip.file(path,xmlString(sx));
+ }
+ if(fonts)fonts.setAttribute('count',String(Array.from(fonts.children).filter(x=>x.localName==='font').length));
+ if(xfs)xfs.setAttribute('count',String(Array.from(xfs.children).filter(x=>x.localName==='xf').length));
+ if(styles)zip.file('xl/styles.xml',xmlString(styles));
+ return await zip.generateAsync({type:'uint8array'});
 }
 $('generate').onclick=async()=>{
  const chosen=[...document.querySelectorAll('.docCheck:checked')].map(x=>x.value);if(!chosen.length){showStatus('generateStatus','Pilih sekurang-kurangnya satu dokumen.');return;}
  if(typeof JSZip==='undefined'){showStatus('generateStatus','Komponen ZIP tidak dapat dimuatkan. Pastikan sambungan internet aktif dan cuba semula.');return;}
  const selected=records.find(x=>x.id===$('docProjectPicker').value),d=selected?selected.data:formData();
  const who=(d.nama||'Penerima_PPRS').replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,45);
- const out=new JSZip(),notes=[];
+ const out=new JSZip(),notes=[],failures=[];
  showStatus('generateStatus','Sedang menjana dokumen. Jangan tutup halaman ini…');
  for(const key of chosen){
   const item=docs.find(x=>x[0]===key);try{
    const resp=await fetch('templates/'+encodeURIComponent(item[2]));if(!resp.ok)throw Error('Templat tidak ditemui: '+item[2]);
    const bytes=await resp.arrayBuffer();let result=bytes;
-   if(item[3]==='DOCX'&&key!=='doa')result=await fillDocx(key,bytes,d);
+   if(item[3]==='DOCX')result=await fillDocx(key,bytes,d);
    if(item[3]==='XLSX')result=await fillXlsx(key,bytes,d);
    out.file(item[2],result);
    if(key==='doa')notes.push(item[1]+': templat asal disalin tanpa isian automatik; semak pihak kontrak, nilai dan klausa.');
    if(key==='ibs')notes.push(item[1]+': semak nilai kontrak, butiran sub-kontraktor dan semua maklumat contoh yang telah sedia ada dalam templat.');
-   if(key==='q1')notes.push(item[1]+': format .DOC lama disalin tanpa isian automatik.');
+   if(key==='q1')notes.push(item[1]+': semak kod program, tarikh, nama/KP, alamat dan No. PO yang diisi automatik; bahagian tandatangan kekal manual.');
    if(key==='penilaian')notes.push(item[1]+': markah penilaian dan pengesahan pegawai perlu dilengkapkan manual.');
    if(key==='eot')notes.push(item[1]+': punca kelewatan, dokumen sokongan, ulasan dan keputusan perlu dilengkapkan manual.');
    if(key==='lamp-f')notes.push(item[1]+': semak pilihan/ruangan tambahan dan pengisytiharan sebelum digunakan.');
    if(key==='baucar')notes.push(item[1]+': hanya medan bertanda merah diisi; semak butiran bayaran, amaun, keterangan dan pengesahan sebelum cetakan. Tarikh, nombor baucar, tandatangan dan kelulusan tidak dijana.');
-  }catch(e){notes.push(item[1]+': GAGAL diproses - '+e.message);}
+  }catch(e){failures.push(item[1]);notes.push(item[1]+': GAGAL diproses - '+e.message);}
  }
  out.file('STATUS_SEMAKAN.txt','SISTEM PPRS - DRAF UNTUK SEMAKAN\n\nNama penerima: '+(d.nama||'-')+'\nNo. PO: '+(d.no_po||'-')+'\nTarikh jana: '+new Date().toLocaleString('ms-MY')+'\n\nPENTING: Semak semua dokumen berbanding templat asal. Tandatangan, cop, pengesahan pihak luar dan kelulusan tidak dijana.\n\nTindakan / batasan:\n'+(notes.length?notes.map(x=>'- '+x).join('\n'):'- Semak semua medan dan format sebelum pengesahan.')+'\n');
- const blob=await out.generateAsync({type:'blob'});downloadBlob(blob,who+'_Dokumen_PPRS.zip');showStatus('generateStatus','Selesai. Fail ZIP telah dimuat turun. Semak STATUS_SEMAKAN.txt dan semua dokumen sebelum digunakan.');
+ const blob=await out.generateAsync({type:'blob'});downloadBlob(blob,who+'_Dokumen_PPRS.zip');showStatus('generateStatus',failures.length?'ZIP dijana dengan kegagalan: '+failures.join(', ')+'. Jangan gunakan dokumen gagal; rujuk STATUS_SEMAKAN.txt.':'ZIP berjaya dijana. Ini masih draf: semak semua dokumen dan STATUS_SEMAKAN.txt sebelum digunakan.');
 };
 </script>
 </body></html>
